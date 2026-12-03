@@ -25,6 +25,8 @@ const DEFAULT_TREE_CACHE_SIZE = 100_000
 const DEFAULT_PUSH_NOTIF_RATE_LIMIT_INTERVAL = 10
 const DEFAULT_PUSH_NOTIF_RATE_LIMIT_CAPACITY = 50
 const DEFAULT_METRICS_MAX_CLIENT_VERSIONS = 5
+const DEFAULT_BLOB_GC_FORCE_THRESHOLD = 0.35
+const BLOB_FILE_SIZE = 64 * 1024 * 1024
 
 const readinessProbeCommand = command(
   'readiness-probe',
@@ -161,6 +163,10 @@ const cmd = command(
     '--metrics-max-client-versions [int]',
     `(Advanced) max unique client versions tracked per client name in metrics labels, later versions are labeled "other" (defaults to ${DEFAULT_METRICS_MAX_CLIENT_VERSIONS}).`
   ),
+  flag(
+    '--rocksdb-blob-gc-force-threshold [float]',
+    `(Advanced) Garbage ratio (0-1) of the oldest blob files above which RocksDB forces their cleanup (defaults to ${DEFAULT_BLOB_GC_FORCE_THRESHOLD}).`
+  ),
   readinessProbeCommand,
   async function ({ flags }) {
     const debug = flags.debug
@@ -200,6 +206,15 @@ const cmd = command(
 
     const treeCacheSize = parseInt(flags.treeCacheSize || DEFAULT_TREE_CACHE_SIZE)
     const treeCache = { maxSize: treeCacheSize }
+
+    // Rocksdb itself errors for bad values on init
+    const blobGarbageCollectionForceThreshold = parseFloat(
+      flags.rocksdbBlobGcForceThreshold || DEFAULT_BLOB_GC_FORCE_THRESHOLD
+    )
+    const storageOpts = {
+      blobGarbageCollectionForceThreshold,
+      blobFileSize: BLOB_FILE_SIZE
+    }
 
     const peerThreshold = flags.topKPeerThreshold || DEFAULT_TOP_K_PEER_THRESHOLD
     const referrerThreshold = flags.topKReferrerThreshold || DEFAULT_TOP_K_REFERRER_THRESHOLD
@@ -253,6 +268,7 @@ const cmd = command(
       maxBytes,
       port,
       treeCache,
+      storageOpts,
       routerKey,
       adminRouter: adminRpcRouter,
       ipBanListKeys,
@@ -583,7 +599,7 @@ const cmd = command(
       )
     })
 
-    logger.info({ storage }, 'Using storage')
+    logger.info({ storage, storageOpts }, 'Using storage')
     if (trustedPubKeys.length > 0) {
       logger.info(
         { trustedPublicKeys: [...blindPeer.trustedPubKeys].map(idEnc.normalize) },
