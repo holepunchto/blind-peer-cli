@@ -26,6 +26,8 @@ const DEFAULT_PUSH_NOTIF_RATE_LIMIT_INTERVAL = 10
 const DEFAULT_PUSH_NOTIF_RATE_LIMIT_CAPACITY = 50
 const DEFAULT_METRICS_MAX_CLIENT_VERSIONS = 5
 const DEFAULT_BLOB_GC_FORCE_THRESHOLD = 0.35
+const DEFAULT_BLOB_GC_AGE_CUTOFF = 0.5
+const DEFAULT_PERIODIC_COMPACTION_SECONDS = 30 * 24 * 60 * 60 // 30 days
 const BLOB_FILE_SIZE = 64 * 1024 * 1024
 
 const readinessProbeCommand = command(
@@ -167,6 +169,14 @@ const cmd = command(
     '--rocksdb-blob-gc-force-threshold [float]',
     `(Advanced) Garbage ratio (0-1) of the oldest blob files above which RocksDB forces their cleanup (defaults to ${DEFAULT_BLOB_GC_FORCE_THRESHOLD}).`
   ),
+  flag(
+    '--rocksdb-blob-gc-age-cutoff [float]',
+    `(Advanced) The threshold (0-1) that the RocksDB GC logic uses to determine which blob files should be considered old (defaults to ${DEFAULT_BLOB_GC_AGE_CUTOFF}).`
+  ),
+  flag(
+    '--rocksdb-periodic-compaction-seconds [int]',
+    `(Advanced) Age in seconds after which RocksDB SST files become eligible for compaction even without new writes. 0 disables periodic compaction (defaults to ${DEFAULT_PERIODIC_COMPACTION_SECONDS}).`
+  ),
   readinessProbeCommand,
   async function ({ flags }) {
     const debug = flags.debug
@@ -211,8 +221,16 @@ const cmd = command(
     const blobGarbageCollectionForceThreshold = parseFloat(
       flags.rocksdbBlobGcForceThreshold || DEFAULT_BLOB_GC_FORCE_THRESHOLD
     )
+    const blobGarbageCollectionAgeCutOff = parseFloat(
+      flags.rocksdbBlobGcAgeCutoff || DEFAULT_BLOB_GC_AGE_CUTOFF
+    )
+    const periodicCompactionSeconds = parseInt(
+      flags.rocksdbPeriodicCompactionSeconds || DEFAULT_PERIODIC_COMPACTION_SECONDS
+    )
     const storageOpts = {
       blobGarbageCollectionForceThreshold,
+      blobGarbageCollectionAgeCutOff,
+      periodicCompactionSeconds,
       blobFileSize: BLOB_FILE_SIZE
     }
 
